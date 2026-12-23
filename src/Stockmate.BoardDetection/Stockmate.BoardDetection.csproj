@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Stockmate.Core\Stockmate.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Model\pieces.bin" LogicalName="pieces.bin" />
+    <InternalsVisibleTo Include="Stockmate.Tests" />
+  </ItemGroup>
+</Project>

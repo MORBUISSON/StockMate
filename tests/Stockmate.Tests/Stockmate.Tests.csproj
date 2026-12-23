@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseWPF>true</UseWPF>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" Version="4.0.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Stockmate.Core\Stockmate.Core.csproj" />
+    <ProjectReference Include="..\..\src\Stockmate.Engine\Stockmate.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Stockmate.BoardDetection\Stockmate.BoardDetection.csproj" />
+    <ProjectReference Include="..\..\src\Stockmate.Overlay\Stockmate.Overlay.csproj" />
+    <ProjectReference Include="..\..\src\Stockmate.Settings\Stockmate.Settings.csproj" />
+    <ProjectReference Include="..\..\src\Stockmate.UI\Stockmate.UI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <Using Include="Stockmate.Core" />
+  </ItemGroup>
+</Project>

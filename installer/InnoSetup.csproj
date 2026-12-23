@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Only downloads the Inno Setup compiler into the NuGet cache; see build.ps1. -->
+  <ItemGroup>
+    <PackageDownload Include="Tools.InnoSetup" Version="[6.7.3]" />
+  </ItemGroup>
+</Project>

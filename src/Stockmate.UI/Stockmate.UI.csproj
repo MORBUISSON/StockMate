@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Stockmate</AssemblyName>
+    <RootNamespace>Stockmate.UI</RootNamespace>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Stockmate.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Stockmate.Core\Stockmate.Core.csproj" />
+    <ProjectReference Include="..\Stockmate.Engine\Stockmate.Engine.csproj" />
+    <ProjectReference Include="..\Stockmate.BoardDetection\Stockmate.BoardDetection.csproj" />
+    <ProjectReference Include="..\Stockmate.Overlay\Stockmate.Overlay.csproj" />
+    <ProjectReference Include="..\Stockmate.Settings\Stockmate.Settings.csproj" />
+    <Using Include="System.IO" />
+    <InternalsVisibleTo Include="Stockmate.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <Resource Include="Assets\**" />
+    <!-- Stockfish stays a separate program (GPLv3), next to the application. -->
+    <Content Include="..\..\stockfish\stockfish-windows-x86-64-universal.exe;..\..\stockfish\Copying.txt;..\..\stockfish\AUTHORS" LinkBase="stockfish" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>
