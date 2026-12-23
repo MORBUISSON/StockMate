@@ -27,7 +27,7 @@ public class EngineTests
     public void Info_lines_are_parsed()
     {
         var info = Uci.ParseInfo("info depth 24 seldepth 33 multipv 1 score cp -81 nodes 1234567 nps 900000 hashfull 12 tbhits 0 time 1372 pv g1f3 g8f6 d2d4");
-        Assert.Equal(new SearchInfo(24, new Score(-81, null), "g1f3", TimeSpan.FromMilliseconds(1372)), info);
+        Assert.Equal(new SearchInfo(24, new Score(-81, null), "g1f3", TimeSpan.FromMilliseconds(1372), "g1f3 g8f6 d2d4"), info);
         Assert.Equal(new Score(null, -3), Uci.ParseInfo("info depth 9 score mate -3 time 5 pv e7e8q")!.Score);
         Assert.Null(Uci.ParseInfo("info string NNUE evaluation using nn.nnue"));
         Assert.Null(Uci.ParseInfo("info depth 20 currmove e2e4 currmovenumber 1"));

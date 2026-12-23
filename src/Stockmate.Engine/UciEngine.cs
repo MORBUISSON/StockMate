@@ -5,7 +5,8 @@ using System.Threading.Channels;
 
 namespace Stockmate.Engine;
 
-public sealed record EngineOptions(string Path, int Threads, int HashMb);
+/// <param name="Lines">How many of the best moves to evaluate; one is enough to recommend a move.</param>
+public sealed record EngineOptions(string Path, int Threads, int HashMb, int Lines = 1);
 
 /// <param name="Time">Null for no time limit.</param>
 public sealed record SearchLimits(int Depth, TimeSpan? Time);
@@ -26,7 +27,7 @@ public sealed class UciEngine : IAsyncDisposable
     }
 
     public string Name { get; private set; } = "";
-    public EngineOptions Options { get; private set; } = new("", 0, 0);
+    public EngineOptions Options { get; private set; } = new("", 0, 0);        // Lines is 1 in every engine until told otherwise
     internal int ProcessId => _process.Id;
 
     public static async Task<UciEngine> StartAsync(EngineOptions options, CancellationToken cancel = default)
@@ -69,6 +70,7 @@ public sealed class UciEngine : IAsyncDisposable
     {
         if (options.Threads != Options.Threads) Send($"setoption name Threads value {options.Threads}");
         if (options.HashMb != Options.HashMb) Send($"setoption name Hash value {options.HashMb}");
+        if (options.Lines != Options.Lines) Send($"setoption name MultiPV value {options.Lines}");
         Options = options;
         Send("isready");
         await WaitForAsync("readyok", null, cancel);
@@ -95,11 +97,12 @@ public sealed class UciEngine : IAsyncDisposable
                     _searching = false;
                     var best = Uci.ParseBestMove(line);
                     if (!cancel.IsCancellationRequested && last is not null && best is not null && best != last.BestMove)
-                        yield return last with { BestMove = best };
+                        yield return last with { BestMove = best, Line = best };
                     yield break;
                 }
                 if (cancel.IsCancellationRequested || Uci.ParseInfo(line) is not { } info) continue;
-                yield return last = info;
+                if (info.Rank == 1) last = info;
+                yield return info;
             }
         }
         finally

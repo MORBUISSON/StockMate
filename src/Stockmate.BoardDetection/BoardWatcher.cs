@@ -30,16 +30,18 @@ public sealed class BoardWatcher : IDisposable
 {
     private static readonly TimeSpan SearchInterval = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan AddressInterval = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(1);
 
     private readonly CancellationTokenSource _stop = new();
     private readonly Func<IReadOnlyList<BrowserWindow>> _windows;
     private readonly Func<BrowserWindow, PageAccess> _judge;
-    private BoardReader _reader = new();
+    private readonly PieceMemory _memory;
+    private BoardReader _reader;
     private Frame? _frame;
     private BrowserWindow? _window;
     private BoardRect? _board;
     private Dictionary<BrowserWindow, PageAccess> _pages = [];
-    private long _judgedAt, _searchedAt, _changedAt;
+    private long _judgedAt, _searchedAt, _changedAt, _locatedAt;
     private BoardReading? _latest, _confirmed;
     private volatile bool _restart;
 
@@ -53,9 +55,13 @@ public sealed class BoardWatcher : IDisposable
     /// <summary>Board placed by hand, in client coordinates of its window; null to find it automatically.</summary>
     public (BrowserWindow Window, BoardRect Board)? Manual { get; private set; }
 
-    public BoardWatcher() : this(BrowserWindow.FindAll, window => FairPlay.Judge(PageAddress.ReadAll(window.Handle))) { }
+    public BoardWatcher(PieceMemory memory) : this(BrowserWindow.FindAll, window => FairPlay.Judge(PageAddress.ReadAll(window.Handle)), memory) { }
 
-    internal BoardWatcher(Func<IReadOnlyList<BrowserWindow>> windows, Func<BrowserWindow, PageAccess> judge) => (_windows, _judge) = (windows, judge);
+    internal BoardWatcher(Func<IReadOnlyList<BrowserWindow>> windows, Func<BrowserWindow, PageAccess> judge, PieceMemory? memory = null)
+    {
+        (_windows, _judge, _memory) = (windows, judge, memory ?? new());
+        _reader = new(_memory);
+    }
 
     public void Start() => new Thread(Run) { IsBackground = true, Name = "Board watcher" }.Start();
 
@@ -76,7 +82,7 @@ public sealed class BoardWatcher : IDisposable
             var update = Step();
             if (_stop.IsCancellationRequested) return;
             if (!_restart) Updated?.Invoke(update);
-            var pause = (update.State == WatchState.Following ? Interval : SearchInterval) - Stopwatch.GetElapsedTime(started);
+            var pause = (_window is not null ? Interval : SearchInterval) - Stopwatch.GetElapsedTime(started);
             // A restart request must not wait for the end of a long pause.
             for (; pause > TimeSpan.Zero && !_restart; pause -= TimeSpan.FromMilliseconds(50))
                 if (_stop.Token.WaitHandle.WaitOne(pause < TimeSpan.FromMilliseconds(50) ? pause : TimeSpan.FromMilliseconds(50))) return;
@@ -97,7 +103,13 @@ public sealed class BoardWatcher : IDisposable
 
         var window = _window!;
         if (!FairPlay.IsAllowed(Access(window))) return Lose(new(WatchState.Searching, Access(window)));
-        if (!Look(window)) return Lose(new(WatchState.Searching, PageAccess.Training));
+        if (!Look(window))
+        {
+            // A window changing size or screen is blank for an instant: do not jump to another board at once.
+            var lost = new WatchUpdate(WatchState.Searching, PageAccess.Training);
+            return window.IsOpen && Stopwatch.GetElapsedTime(_locatedAt) < Patience ? lost : Lose(lost);
+        }
+        _locatedAt = Stopwatch.GetTimestamp();
 
         var board = _board!.Value;
         var visible = window.Shows(board);
@@ -169,6 +181,6 @@ public sealed class BoardWatcher : IDisposable
     private void Forget()
     {
         (_window, _board, _latest, _confirmed) = (null, null, null, null);
-        _reader = new();
+        _reader = new(_memory);
     }
 }

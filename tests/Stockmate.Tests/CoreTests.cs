@@ -79,7 +79,7 @@ public class ConfidenceTests
 public class FairPlayTests
 {
     [Theory]
-    // Live, daily, lobby, puzzles and anything unknown on a playing site: refused.
+    // Live, daily, lobby, rated puzzles and anything unknown on a playing site: refused.
     [InlineData("https://www.chess.com/play/online", PageAccess.LivePlay)]
     [InlineData("https://www.chess.com/game/live/123456789", PageAccess.LivePlay)]
     [InlineData("https://www.chess.com/game/123456789", PageAccess.LivePlay)]
@@ -94,6 +94,10 @@ public class FairPlayTests
     [InlineData("https://www.chess.com./play/online", PageAccess.LivePlay)]
     [InlineData("https://www.chess.com//play/online", PageAccess.LivePlay)]
     [InlineData("https://www.chess.com/puzzles/rated", PageAccess.LivePlay)]
+    [InlineData("https://www.chess.com/puzzles", PageAccess.LivePlay)]
+    [InlineData("https://www.chess.com/puzzles/rush", PageAccess.LivePlay)]
+    [InlineData("https://www.chess.com/puzzles/battle", PageAccess.LivePlay)]
+    [InlineData("https://www.chess.com/puzzles/problems-of-the-day", PageAccess.LivePlay)]
     [InlineData("https://www.chess.com", PageAccess.LivePlay)]
     [InlineData("https://lichess.org/AbCdEfGh", PageAccess.LivePlay)]
     [InlineData("https://lichess.org/AbCdEfGh/black", PageAccess.LivePlay)]
@@ -113,7 +117,12 @@ public class FairPlayTests
     [InlineData("chess.com/analysis?tab=analysis", PageAccess.Training)]
     [InlineData("https://www.chess.com/pt-BR/analysis", PageAccess.Training)]
     [InlineData("https://www.chess.com/play/computer", PageAccess.Training)]
+    [InlineData("https://www.chess.com/game/computer/123456789", PageAccess.Training)]
     [InlineData("https://www.chess.com/practice", PageAccess.Training)]
+    [InlineData("https://www.chess.com/puzzles/problem/123456", PageAccess.Training)]
+    [InlineData("https://www.chess.com/puzzles/learning", PageAccess.Training)]
+    [InlineData("https://www.chess.com/fr/puzzles/custom?theme=fork", PageAccess.Training)]
+    [InlineData("https://www.chess.com/daily-chess-puzzle/2026-12-23", PageAccess.Training)]
     [InlineData("https://www.chess.com/analysis/game/live/123456789?tab=review", PageAccess.Review)]
     [InlineData("https://www.chess.com/fr/analysis/game/live/123456789", PageAccess.Review)]
     [InlineData("https://lichess.org/analysis/standard", PageAccess.Training)]

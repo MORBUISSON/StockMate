@@ -18,7 +18,9 @@ public readonly record struct Score(int? Centipawns, int? MateIn)
 
 /// <param name="BestMove">First move of the principal variation, in UCI notation.</param>
 /// <param name="Score">From the point of view of the side to move.</param>
-public sealed record SearchInfo(int Depth, Score Score, string BestMove, TimeSpan Elapsed);
+/// <param name="Line">Principal variation: UCI moves separated by spaces.</param>
+/// <param name="Rank">1 for the best line, 2 for the second best when the engine is asked for two.</param>
+public sealed record SearchInfo(int Depth, Score Score, string BestMove, TimeSpan Elapsed, string Line, int Rank = 1);
 
 public sealed class EngineException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -37,7 +39,8 @@ public static class Uci
         var pv = Array.IndexOf(words, "pv");
         var score = new Score(Number("cp"), Number("mate"));
         if (Number("depth") is not { } depth || pv < 0 || pv + 1 >= words.Length || score == default) return null;
-        return new SearchInfo(depth, score, words[pv + 1], TimeSpan.FromMilliseconds(Number("time") ?? 0));
+        return new SearchInfo(depth, score, words[pv + 1], TimeSpan.FromMilliseconds(Number("time") ?? 0),
+            string.Join(' ', words.Skip(pv + 1)), Number("multipv") ?? 1);
     }
 
     /// <summary>Move of a "bestmove" line; null when the engine has none (checkmate or stalemate).</summary>

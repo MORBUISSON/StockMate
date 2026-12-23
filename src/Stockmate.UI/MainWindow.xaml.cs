@@ -17,12 +17,16 @@ public partial class MainWindow : Window
     private readonly Session _session;
     private readonly BoardOverlay _overlay = new();
     private readonly Shortcuts _shortcuts;
+    private readonly ChessComGames _chessCom = new();
     private bool _overlayHidden, _closed;
     private string? _notice;                 // one-off message, replaced by the normal state at the next user action
     private char[]? _correction;             // pieces being corrected by hand, null outside of the correction
     private char _brush = 'P';
     private int _selected = -1;
     private string? _movesShown;
+    private bool _reportAfterImport;
+    private int _displayedSettings;          // changes with the language and the theme: the report must be drawn again
+    private (GameReport?, int, int) _reportShown;
 
     public MainWindow(AppSettings settings)
     {
@@ -51,8 +55,8 @@ public partial class MainWindow : Window
         var (game, best) = (_session.Game, _session.Best);
         if (best is not null && best.Fen != game.Fen) best = null;
 
-        StatusText.Text = Texts.Get(_session.Blocked || !_session.Active ? _session.HasRun ? "Stopped" : "Ready" : "Active");
-        StatusLight.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, _session.Blocked ? "Warning" : _session.Active ? "Accent" : "Muted");
+        StatusText.Text = Texts.Get(_session.InReport && !_session.Halted ? _session.Report is null ? "ReportRunning" : "ReportReady" : _session.Halted || !_session.Active ? _session.HasRun ? "Stopped" : "Ready" : "Active");
+        StatusLight.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, _session.Halted ? "Warning" : _session.Active || _session.InReport ? "Accent" : "Muted");
         Detail.Text = _notice ?? Describe();
         TrainingMode.IsChecked = !_session.Review;
         ReviewMode.IsChecked = _session.Review;
@@ -71,12 +75,15 @@ public partial class MainWindow : Window
         TurnDisc.Fill = game.WhiteToMove ? Brushes.White : Brushes.Black;
         Navigation.IsEnabled = !_session.FromScreen;
         ShowMoves();
+        ShowReport();
 
         // One arrow at most, and only for the position that is really on screen.
-        var arrow = best is null ? ((int, int, string, OverlayStyle)?)null : (best.Move.From, best.Move.To, ConfidenceText.Text, ArrowStyle);
+        var judged = game.Ply > 0 ? _session.Report?.Moves[game.Ply - 1] : null;
+        var better = judged is { Best: { } move, Class: MoveClass.Good or MoveClass.Inaccuracy or MoveClass.Mistake or MoveClass.Miss or MoveClass.Blunder } ? move : null;
+        var arrow = better is not null ? (better.From, better.To, "", ArrowStyle) : best is null ? ((int, int, string, OverlayStyle)?)null : (best.Move.From, best.Move.To, ConfidenceText.Text, ArrowStyle);
         var invalid = _session.FromScreen && _session.Screen?.State == WatchState.Following && !game.MatchesScreen;
         if (_correction is not null) Board.Display(new string(_correction), game.WhiteAtBottom, null, null);
-        else Board.Display(invalid && game.SeenCells is { } seen ? seen : Cells.FromFen(game.Fen), game.WhiteAtBottom, invalid ? null : game.LastMove, arrow);
+        else Board.Display(invalid && game.SeenCells is { } seen ? seen : Cells.FromFen(game.Fen), game.WhiteAtBottom, invalid ? null : game.LastMove, arrow, judged?.Class);
 
         if (_session is { FromScreen: true, Screen: { State: WatchState.Following, Visible: true, Window: { } window } screen } && best is not null && !_overlayHidden)
         {
@@ -86,10 +93,36 @@ public partial class MainWindow : Window
         else _overlay.Clear();
     }
 
+    private void ShowReport()
+    {
+        var (report, game) = (_session.Report, _session.Game);
+        var normal = _session.InReport ? Visibility.Collapsed : Visibility.Visible;
+        (BestPanel.Visibility, Actions.Visibility) = (normal, normal);
+        ReportHost.Visibility = ReportActions.Visibility = _session.InReport ? Visibility.Visible : Visibility.Collapsed;
+        Turn.IsEnabled = CorrectButton.IsEnabled = !_session.InReport;             // they would replace the game being reviewed
+        KeyMomentButton.IsEnabled = report is not null && NextKeyMoment() is not null;
+        if (!_session.InReport) ReportHost.Content = null;
+        else if (report is null)
+        {
+            if (ReportHost.Content is not ProgressBar) ReportHost.Content = new ProgressBar { Height = 6, Maximum = 1, Margin = new(0, 8, 0, 20), BorderThickness = new(0) };
+            var bar = (ProgressBar)ReportHost.Content;
+            bar.Value = _session.ReportProgress;
+            bar.SetResourceReference(ForegroundProperty, "Accent");
+            bar.SetResourceReference(BackgroundProperty, "Hover");
+            System.Windows.Automation.AutomationProperties.SetName(bar, Texts.Get("ReportRunning"));
+        }
+        else if (ReportHost.Content is null or ProgressBar || _reportShown != (report, game.Ply, _displayedSettings))
+            ReportHost.Content = ReportPanel.Create(report, game, ply => Act(() => _session.Do(g => g.GoTo(ply))));
+        _reportShown = (report, game.Ply, _displayedSettings);
+    }
+
+    private int? NextKeyMoment() => _session.Report is { } report && Enumerable.Range(_session.Game.Ply + 1, report.Moves.Count - _session.Game.Ply)
+        .FirstOrDefault(ply => ClassBadge.IsKey(report.Moves[ply - 1].Class)) is > 0 and var next ? next : null;
+
     private string Describe()
     {
         if (_session.Engine == EngineState.Failed) return Texts.Get("EngineError", _session.EngineError);
-        if (_session.Blocked) return Texts.Get("Live");
+        if (_session.Halted) return Texts.Get("Live");
         if (_session.FromScreen)
         {
             if (!_session.Watching) return Texts.Get("Hint");
@@ -109,7 +142,8 @@ public partial class MainWindow : Window
     private void ShowMoves()
     {
         var game = _session.Game;
-        var state = $"{game.StartFen}|{game.Ply}|{string.Join(' ', game.Moves.Select(m => m.Uci))}";
+        var report = _session.Report;
+        var state = $"{report is not null}|{game.StartFen}|{game.Ply}|{string.Join(' ', game.Moves.Select(m => m.Uci))}";
         if (state == _movesShown) return;
         _movesShown = state;
         Moves.Inlines.Clear();
@@ -124,6 +158,8 @@ public partial class MainWindow : Window
             move.SetResourceReference(TextElement.ForegroundProperty, ply == game.Ply ? "Accent" : "Ink");
             move.Click += (_, _) => { if (!_session.FromScreen) Act(() => _session.Do(g => g.GoTo(ply))); };
             Moves.Inlines.Add(move);
+            if (report?.Moves[i].Class is { } kind and not (MoveClass.Best or MoveClass.Excellent or MoveClass.Good or MoveClass.Book or MoveClass.Forced))
+                Moves.Inlines.Add(new InlineUIContainer(new ClassBadge(kind) { LayoutTransform = new ScaleTransform(.8, .8), Margin = new(3, 0, 0, -3) }));
             Moves.Inlines.Add(new Run("  "));
         }
         if (game.Ply == game.Moves.Count) MovesScroll.ScrollToEnd();
@@ -165,6 +201,7 @@ public partial class MainWindow : Window
     private void OnReview(object sender, RoutedEventArgs e)
     {
         if (_session.Review) return;
+        _reportAfterImport = false;
         OpenImport("Pgn");
         Dispatcher.BeginInvoke(Display);                     // the mode only changes once a game has been imported
     }
@@ -174,7 +211,7 @@ public partial class MainWindow : Window
     private void Navigate(string where)
     {
         var game = _session.Game;
-        var ply = where switch { "First" => 0, "Previous" => game.Ply - 1, "Next" => game.Ply + 1, _ => game.Moves.Count };
+        var ply = where switch { "First" => 0, "Previous" => game.Ply - 1, "Next" => game.Ply + 1, "Key" => NextKeyMoment() ?? game.Ply, _ => game.Moves.Count };
         if (!_session.FromScreen) Act(() => _session.Do(g => g.GoTo(ply)));
     }
 
@@ -200,6 +237,11 @@ public partial class MainWindow : Window
             if (e.Key == Key.Escape) Close(ImportLayer);
             return;
         }
+        if (GamesLayer.IsVisible)
+        {
+            if (e.Key == Key.Escape) Close(GamesLayer);
+            return;
+        }
         if (PromotionLayer.IsVisible && e.Key == Key.Escape) Close(PromotionLayer);
         else if (SettingsHost.IsVisible)
         {
@@ -212,7 +254,79 @@ public partial class MainWindow : Window
 
     // ---- Import --------------------------------------------------------------------------------------------------
 
-    private void OnImport(object sender, RoutedEventArgs e) => OpenImport((string)((Button)sender).Tag);
+    private void OnImport(object sender, RoutedEventArgs e)
+    {
+        _reportAfterImport = false;
+        OpenImport((string)((Button)sender).Tag);
+    }
+
+    private void OnReport(object sender, RoutedEventArgs e)
+    {
+        ShownGameButton.Visibility = _session.Game.Moves.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (PlayerName.Text == "") PlayerName.Text = Settings.ChessComName;
+        GamesLayer.Visibility = Visibility.Visible;
+        Dispatcher.BeginInvoke(() => PlayerName.Focus());
+    }
+
+    private void OnGamesClosed(object sender, RoutedEventArgs e) => Close(GamesLayer);
+
+    private void OnShownGame(object sender, RoutedEventArgs e)
+    {
+        Close(GamesLayer);
+        Act(() => _session.OpenReport());
+    }
+
+    private void OnPasteGame(object sender, RoutedEventArgs e)
+    {
+        Close(GamesLayer);
+        _reportAfterImport = true;
+        OpenImport("Pgn");
+    }
+
+    private void OnPlayerKey(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && GamesButton.IsEnabled) OnGames(sender, e);
+    }
+
+    private async void OnGames(object sender, RoutedEventArgs e)
+    {
+        var name = PlayerName.Text.Trim();
+        GamesButton.IsEnabled = false;
+        GamesMessage.Text = Texts.Get("GamesLoading");
+        GamesList.Children.Clear();
+        try
+        {
+            var games = await _chessCom.LatestAsync(name);
+            GamesMessage.Text = games is null ? Texts.Get("GamesNoPlayer") : games.Count == 0 ? Texts.Get("GamesNone") : "";
+            foreach (var game in games ?? []) GamesList.Children.Add(GameButton(game));
+            if (games is not null && Settings.ChessComName != name)
+            {
+                Settings.ChessComName = name;
+                Settings.Save();
+            }
+        }
+        catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or UnauthorizedAccessException) { GamesMessage.Text = Texts.Get("GamesError", error.Message); }
+        GamesButton.IsEnabled = true;
+    }
+
+    private Button GameButton(FinishedGame game)
+    {
+        var kind = Application.Current.TryFindResource("Games" + game.TimeClass) as string ?? game.TimeClass;
+        var button = new Button
+        {
+            Style = (Style)FindResource("Action"),
+            Content = Texts.Get("GamesItem", Texts.Get("Games" + game.Result), game.Opponent, game.Rating, kind, game.End.ToString("g", Texts.Culture)),
+        };
+        button.Click += (_, _) =>
+        {
+            Close(GamesLayer);
+            CancelCorrection();
+            Act(() => { if (!_session.OpenFinishedGame(game.Pgn, game.PlayedWhite)) _notice = Texts.Get("Format"); });
+        };
+        return button;
+    }
+
+    private void OnReportClosed(object sender, RoutedEventArgs e) => Act(_session.CloseReport);
 
     private void OpenImport(string kind)
     {
@@ -233,7 +347,7 @@ public partial class MainWindow : Window
         if (error != FenError.None) return;
         Close(ImportLayer);
         CancelCorrection();
-        Act(() => { });
+        Act(() => { if (_reportAfterImport) _session.OpenReport(); });
     }
 
     // ---- Board: moves and correction -----------------------------------------------------------------------------
@@ -246,7 +360,7 @@ public partial class MainWindow : Window
             Display();
             return;
         }
-        if (_session.FromScreen) return;                     // the real board is in the browser: moves are played there
+        if (_session.FromScreen || _session.InReport) return;    // the real board is in the browser: moves are played there
         var moves = Rules.LegalMoves(_session.Game.Fen).ToList();
         var chosen = moves.Where(m => m.From == _selected && m.To == cell).ToList();
         _selected = chosen.Count == 0 && cell != _selected && moves.Any(m => m.From == cell) ? cell : -1;
@@ -372,6 +486,7 @@ public partial class MainWindow : Window
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _notice = e.Message; }
         _movesShown = null;
+        _displayedSettings++;
         _session.Apply();
     }
 

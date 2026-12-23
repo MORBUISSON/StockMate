@@ -13,18 +13,24 @@ internal static class SquareClassifier
     public const int Side = 32;
     public const string Classes = ".PNBRQKpnbrqk";
 
+    public const int Traits = 64;                 // size of the last layer before the answer
+
     private const int Width = 24;                 // channels of the first layer; the next two double it
     private static readonly Layer[] Layers = Load();
 
     private sealed record Layer(int Inputs, int Outputs, float[] Weights, float[] Bias);
 
     /// <param name="rgb">Row by row, three bytes per pixel.</param>
-    /// <returns>One score per class, highest = most likely.</returns>
-    public static float[] Scores(ReadOnlySpan<byte> rgb)
+    /// <returns>
+    /// One score per class, highest = most likely; and the description from which the network draws its answer, scaled to length one:
+    /// two pictures of the same piece give nearly the same one, even when the network does not know which piece it is.
+    /// </returns>
+    public static (float[] Scores, float[] Traits) Look(ReadOnlySpan<byte> rgb)
     {
         var values = new float[Side * Side * 3];
         for (var i = 0; i < values.Length; i++) values[i] = rgb[i] / 255f - .5f;
         var side = Side;
+        float[] traits = [];
         foreach (var layer in Layers.AsSpan(0, 3))
         {
             values = Pool(Convolve(values, side, layer), side, layer.Outputs);
@@ -34,10 +40,15 @@ internal static class SquareClassifier
         {
             var next = (float[])layer.Bias.Clone();
             Accumulate(values, layer.Weights, next);
-            if (layer != Layers[^1]) Rectify(next);
+            if (layer != Layers[^1])
+            {
+                Rectify(next);
+                var length = Math.Max(1e-6f, MathF.Sqrt(next.Sum(v => v * v)));
+                traits = [.. next.Select(v => v / length)];
+            }
             values = next;
         }
-        return values;
+        return (values, traits);
     }
 
     private static float[] Convolve(float[] input, int side, Layer layer)
@@ -99,7 +110,7 @@ internal static class SquareClassifier
         stream.ReadExactly(bytes);
         var numbers = MemoryMarshal.Cast<byte, float>(bytes);
         var layers = new List<Layer>();
-        foreach (var (positions, inputs, outputs) in new[] { (9, 3, Width), (9, Width, 2 * Width), (9, 2 * Width, 4 * Width), (1, 4 * 4 * 4 * Width, 64), (1, 64, Classes.Length) })
+        foreach (var (positions, inputs, outputs) in new[] { (9, 3, Width), (9, Width, 2 * Width), (9, 2 * Width, 4 * Width), (1, 4 * 4 * 4 * Width, Traits), (1, Traits, Classes.Length) })
         {
             var count = positions * inputs * outputs;
             layers.Add(new Layer(inputs, outputs, numbers[..count].ToArray(), numbers.Slice(count, outputs).ToArray()));

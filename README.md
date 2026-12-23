@@ -12,7 +12,7 @@ Stockfish en local et dessine **une seule flèche** : le meilleur coup. Elle ne 
 | Projet | Rôle |
 |---|---|
 | `Stockmate.Core` | Règles, FEN/PGN, suivi de partie, géométrie de l'échiquier, indice de confiance, règle de fair-play |
-| `Stockmate.Engine` | Processus Stockfish et protocole UCI |
+| `Stockmate.Engine` | Processus Stockfish, protocole UCI et bilan de partie |
 | `Stockmate.BoardDetection` | Capture d'une fenêtre de navigateur, localisation des 64 cases, lecture des pièces, surveillance des changements |
 | `Stockmate.Overlay` | Fenêtre transparente et flèche |
 | `Stockmate.Settings` | Réglages enregistrés |
@@ -34,5 +34,5 @@ powershell -ExecutionPolicy Bypass -File build.ps1
 
 Le script lance les tests, puis produit `dist\Stockmate\Stockmate.exe` (version portable) et `dist\Stockmate-Setup.exe` (installateur).
 
-`tools/recognition` contient les scripts Python qui ont servi à entraîner le réseau de lecture des pièces. Ils ne servent pas à construire
+`tools/openings` fabrique la liste des ouvertures à partir de celle de Lichess. `tools/recognition` contient les scripts Python qui ont servi à entraîner le réseau de lecture des pièces. Ils ne servent pas à construire
 l'application, et il faut fournir soi-même les images de pièces.

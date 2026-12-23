@@ -4,10 +4,12 @@ using Microsoft.Win32;
 
 namespace Stockmate.Settings;
 
-/// <summary>User preferences, kept as JSON in %AppData%\Stockmate. Nothing else is ever written there.</summary>
+/// <summary>User preferences, kept as JSON in %AppData%\Stockmate. The description of the piece sets met is kept next to it.</summary>
 public sealed class AppSettings
 {
     public static string DefaultPath { get; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Stockmate", "settings.json");
+
+    public static string PieceMemoryPath { get; } = Path.Combine(Path.GetDirectoryName(DefaultPath)!, "pieces.json");
 
     // Engine
     public int MaxDepth { get; set; } = 24;
@@ -24,6 +26,9 @@ public sealed class AppSettings
     public int ArrowHead { get; set; } = 40;
     public string SquareColor { get; set; } = "#2ECC71";
     public int RefreshMilliseconds { get; set; } = 150;
+
+    /// <summary>Public Chess.com name, only used to list finished games when the user asks for it.</summary>
+    public string ChessComName { get; set; } = "";
 
     // Interface
     public bool DarkTheme { get; set; } = true;
@@ -66,6 +71,7 @@ public sealed class AppSettings
         RefreshMilliseconds = Math.Clamp(RefreshMilliseconds, 50, 1000);
         if (Language is not ("fr" or "en")) Language = "en";
         EnginePath ??= "";
+        ChessComName ??= "";
         ArrowColor = IsColor(ArrowColor) ? ArrowColor : fresh.ArrowColor;
         SquareColor = IsColor(SquareColor) ? SquareColor : fresh.SquareColor;
         AnalysisShortcut ??= fresh.AnalysisShortcut;

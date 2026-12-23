@@ -6,6 +6,7 @@
 | [Gera.Chess 1.2.0](https://github.com/Geras1mleo/Chess) | Règles du jeu | MIT |
 | [.NET 10](https://github.com/dotnet) | Plateforme, incluse dans l'exécutable | MIT |
 | Pièces « cburnett » de Colin M. L. Burnett | Échiquier affiché dans Stockmate | GPL v2 ou ultérieure |
+| [Ouvertures de Lichess](https://github.com/lichess-org/chess-openings) | Noms des ouvertures dans le bilan | CC0 (domaine public) |
 | [Inno Setup](https://jrsoftware.org/isinfo.php) | Installateur | Licence Inno Setup |
 
 **À savoir avant de redistribuer Stockmate** : les pièces « cburnett » sont sous GPL. Pour diffuser l'application sous une

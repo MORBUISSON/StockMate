@@ -3,7 +3,8 @@ using Stockmate.Core;
 namespace Stockmate.BoardDetection;
 
 /// <summary>Turns the picture of a located board into pieces, last-move highlights and orientation. Only squares that changed are recognised again.</summary>
-public sealed class BoardReader
+/// <param name="memory">Piece sets already met; what this board teaches is added to it.</param>
+public sealed class BoardReader(PieceMemory? memory = null)
 {
     private const int Side = SquareClassifier.Side;
     private const int Width = 8 * Side;
@@ -11,7 +12,8 @@ public sealed class BoardReader
 
     private byte[] _picture = new byte[Width * Width * 3];
     private byte[]? _previous;
-    private readonly float[][] _scores = new float[64][];
+    private readonly float[][] _scores = new float[64][], _traits = new float[64][];
+    private bool _learnt;
     private BoardReading? _reading;
 
     public BoardReading Read(Frame frame, BoardRect board)
@@ -20,11 +22,17 @@ public sealed class BoardReader
         var changed = Enumerable.Range(0, 64).Where(cell => _previous is null || Differs(cell)).ToList();
         if (changed.Count > 0 || _reading is null)
         {
-            Parallel.ForEach(changed, cell => _scores[cell] = SquareClassifier.Scores(Square(_picture, cell)));
+            Parallel.ForEach(changed, cell => (_scores[cell], _traits[cell]) = SquareClassifier.Look(Square(_picture, cell)));
             var backgrounds = Enumerable.Range(0, 64).Select(Background).ToArray();
             _reading = new BoardReading(Decode(), Coordinates.WhiteAtBottom(frame, board, backgrounds), Highlights(backgrounds));
             _previous ??= new byte[_picture.Length];
             (_previous, _picture) = (_picture, _previous);
+            _learnt = false;
+        }
+        else if (!_learnt)                        // the same picture twice: nothing is moving
+        {
+            _learnt = true;
+            if (memory?.Learn(_reading.Cells, _traits) == true) _reading = _reading with { Cells = Decode() };
         }
         return _reading;
     }
@@ -93,14 +101,19 @@ public sealed class BoardReader
     private string Decode()
     {
         var cells = new char[64];
+        // The network alone says which squares are empty; the names of the pieces come from the set learnt, when it is known.
+        var occupied = Enumerable.Range(0, 64).Where(cell => _scores[cell].Max() > _scores[cell][0]).ToList();
+        var scores = (float[][])_scores.Clone();
+        if (memory?.Recognise([.. occupied.Select(cell => _traits[cell])]) is { } known)
+            for (var i = 0; i < occupied.Count; i++) scores[occupied[i]] = known[i];
         char Best(int cell, Func<char, bool> allowed) => SquareClassifier.Classes.Where(c => allowed(c) && !(cell is < 8 or > 55 && c is 'P' or 'p'))
-            .MaxBy(c => _scores[cell][SquareClassifier.Classes.IndexOf(c)]);
+            .MaxBy(c => scores[cell][SquareClassifier.Classes.IndexOf(c)]);
         for (var cell = 0; cell < 64; cell++) cells[cell] = Best(cell, _ => true);
         foreach (var king in "Kk")
         {
             var side = Cells.Color(king);
             if (cells.Count(c => c == king) == 1 || !cells.Any(c => Cells.Color(c) == side)) continue;
-            float Advantage(int cell) => _scores[cell][SquareClassifier.Classes.IndexOf(king)] - _scores[cell][SquareClassifier.Classes.IndexOf(Best(cell, c => c != king))];
+            float Advantage(int cell) => scores[cell][SquareClassifier.Classes.IndexOf(king)] - scores[cell][SquareClassifier.Classes.IndexOf(Best(cell, c => c != king))];
             var place = Enumerable.Range(0, 64).Where(cell => Cells.Color(cells[cell]) == side).MaxBy(Advantage);
             foreach (var cell in Enumerable.Range(0, 64).Where(cell => cells[cell] == king)) cells[cell] = Best(cell, c => c != king);
             cells[place] = king;

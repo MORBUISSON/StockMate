@@ -163,6 +163,56 @@ public class DetectionTests
     }
 }
 
+public class PieceMemoryTests
+{
+    private static readonly BoardRect Board = new(40, 40, 512);
+    // Another artist: every piece is drawn with the picture of the next one, which no network can guess.
+    private static string Disguise(string cells) => string.Concat(cells.Select(c => "PNBRQKpnbrqk".IndexOf(c) is >= 0 and var i ? "NBRQKPnbrqkp"[i] : c));
+    private static Frame Draw(string cells, bool white = true, string light = "#EBECD0", string dark = "#739552") => TestPage.Draw(800, 600, Board, Disguise(cells), white, light, dark);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void An_unusual_set_is_learnt_from_the_starting_position_and_kept(bool white)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"stockmate-{Guid.NewGuid():N}", "pieces.json");
+        try
+        {
+            var middlegame = Cells.FromFen("r4rk1/1pp1qppp/p1np1n2/2b1p1B1/2B1P1b1/P1NP1N2/1PP1QPPP/R4RK1");
+            string Upright(string cells) => white ? cells : Cells.Rotate(cells);
+            var memory = new PieceMemory(path);
+            Assert.NotEqual(middlegame, Upright(new BoardReader(memory).Read(Draw(middlegame, white), Board).Cells));
+
+            var reader = new BoardReader(memory);
+            var start = Draw(Cells.FromFen(Rules.StartFen), white);
+            reader.Read(start, Board);
+            Assert.Equal(0, memory.Count);                                             // seen once: something may still be moving
+            Assert.Equal(Cells.FromFen(Rules.StartFen), Upright(reader.Read(start, Board).Cells));
+            Assert.Equal(1, memory.Count);
+
+            var later = new PieceMemory(path);                                         // the application was restarted
+            Assert.Equal(middlegame, Upright(new BoardReader(later).Read(Draw(middlegame, white, "#F0D9B5", "#B58863"), Board).Cells));
+        }
+        finally { if (Directory.Exists(Path.GetDirectoryName(path))) Directory.Delete(Path.GetDirectoryName(path)!, true); }
+    }
+
+    [Fact]
+    public void Shuffled_pieces_teach_nothing_and_a_damaged_file_is_ignored()
+    {
+        var memory = new PieceMemory();
+        var reader = new BoardReader(memory);
+        var shuffled = TestPage.Draw(800, 600, Board, Cells.FromFen("bnrqkrnb/pppppppp/8/8/8/8/PPPPPPPP/BNRQKRNB"));
+        reader.Read(shuffled, Board);
+        reader.Read(shuffled, Board);
+        Assert.Equal(0, memory.Count);
+
+        var path = Path.GetTempFileName();
+        File.WriteAllText(path, """[{"Pieces":"P","Traits":[[1]]},null]""");
+        Assert.Equal(0, new PieceMemory(path).Count);
+        File.Delete(path);
+    }
+}
+
 public class WatcherTests
 {
     private static readonly BrowserWindow Front = new(1, "Front"), Back = new(2, "Back");

@@ -3,6 +3,7 @@
     <ProjectReference Include="..\Stockmate.Core\Stockmate.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Data\openings.tsv" LogicalName="openings.tsv" />
     <InternalsVisibleTo Include="Stockmate.Tests" />
   </ItemGroup>
 </Project>

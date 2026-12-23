@@ -4,7 +4,7 @@ namespace Stockmate.Core;
 
 public enum PageAccess
 {
-    /// <summary>Free board: analysis page, practice, game against the computer, or a site without live games.</summary>
+    /// <summary>Free board: analysis page, unrated puzzle, game against the computer, or a site without live games.</summary>
     Training,
     /// <summary>Finished game being reviewed.</summary>
     Review,
@@ -49,6 +49,8 @@ public static partial class FairPlay
         var path = Language().Replace(uri.AbsolutePath.ToLowerInvariant(), "/");
         if (host == "chess.com" || host.EndsWith(".chess.com"))
         {
+            // Chess.com forbids engines in rated puzzles, Puzzle Rush and Puzzle Battle, and allows them in unrated puzzles:
+            // https://support.chess.com/en/articles/8583921
             // A daily game can still be running while its analysis page is open, so /analysis/game/daily is not in the list.
             if (ChessComReview().IsMatch(path)) return PageAccess.Review;
             return ChessComTraining().IsMatch(path) ? PageAccess.Training : PageAccess.LivePlay;
@@ -61,6 +63,6 @@ public static partial class FairPlay
     [GeneratedRegex(@"^(localhost|[^/?#:]+\.[^/?#:]+)([/?#:]|$)")] private static partial Regex SiteName();
     [GeneratedRegex(@"^/[a-z]{2}(?:[-_][a-z]{2,4})?/")] private static partial Regex Language();
     [GeneratedRegex(@"^/(analysis/game/(live|computer|pgn|master)/|games/view/)")] private static partial Regex ChessComReview();
-    [GeneratedRegex(@"^/(analysis(?!/game)|practice|play/computer|lessons|openings|library)(/|$)")] private static partial Regex ChessComTraining();
+    [GeneratedRegex(@"^/(analysis(?!/game)|practice|play/computer|game/computer|lessons|openings|library|puzzles/(learning|custom|problem)|daily-chess-puzzle)(/|$)")] private static partial Regex ChessComTraining();
     [GeneratedRegex(@"^/(analysis|study|practice|learn|editor)(/|$)")] private static partial Regex LichessTraining();
 }

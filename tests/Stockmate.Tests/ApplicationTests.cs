@@ -98,6 +98,80 @@ public sealed class SessionTests : IAsyncDisposable
     }
 
     [Fact]
+    public void A_report_waits_for_the_check_for_live_games_and_disappears_during_one()
+    {
+        Assert.False(_session.OpenReport());                             // no move played yet
+        _mute.Reset();
+        _session.Import("1. f3 e5 2. g4 Qh4# 0-1");
+        Assert.True(_session.OpenReport());
+        Until(() => false, 300);
+        Assert.Equal(0, _session.ReportProgress);
+        _page = PageAccess.LivePlay;
+        _mute.Set();
+        Assert.True(Until(() => _session.Blocked));
+        Until(() => false, 300);
+        Assert.Equal((0, true), (_session.ReportProgress, _session.InReport));
+        _page = PageAccess.Training;
+        Assert.True(Until(() => _session.Report is not null, 20_000));
+        Assert.Equal(MoveClass.Blunder, _session.Report!.Moves[2].Class);
+        _page = PageAccess.LivePlay;
+        Assert.True(Until(() => _session.Report is null, 3000));
+        _page = PageAccess.Training;
+        Assert.True(Until(() => _session.Report is not null, 3000));     // still there, not computed again
+
+        var report = _session.Report;
+        _session.CloseReport();
+        Assert.Equal((false, null, false), (_session.InReport, _session.Report, _session.Watching));
+        _session.OpenReport();
+        Assert.True(Until(() => _session.Report == report, 3000));
+        _session.Import("1. e4 *");
+        Assert.False(_session.InReport);
+    }
+
+    [Fact]
+    public void A_game_declared_finished_by_the_site_can_be_reviewed_next_to_a_playing_page()
+    {
+        const string pgn = "1. f3 e5 2. g4 Qh4# 0-1";
+        _page = PageAccess.LivePlay;
+        Assert.True(_session.OpenFinishedGame("1. e4 e5 *", whiteAtBottom: false));
+        _session.CloseReport();
+        _session.Do(g => g.Play("g1f3"));                            // no longer the finished game
+        _session.OpenReport();
+        Assert.True(Until(() => _session.Blocked));
+        Until(() => false, 300);
+        Assert.Equal((null, true), (_session.Report, _session.Halted));
+
+        Assert.True(_session.OpenFinishedGame(pgn, whiteAtBottom: false));
+        Assert.True(Until(() => _session.Blocked && _session.Report is not null, 20_000));
+        Assert.Equal((false, false), (_session.Halted, _session.Game.WhiteAtBottom));
+        _session.CloseReport();
+        _session.Activate();
+        Assert.True(Until(() => _session.Blocked));
+        Assert.True(_session.Halted);
+        Until(() => false, 300);
+        Assert.Null(_session.Best);                                      // recommendations stay off
+
+        _session.Import(pgn);                                            // the same text pasted by the user proves nothing
+        _session.OpenReport();
+        Until(() => false, 300);
+        Assert.Equal((null, true), (_session.Report, _session.Halted));
+    }
+
+    [Fact]
+    public void A_game_followed_on_screen_can_be_reviewed()
+    {
+        _mute.Reset();
+        _session.Activate();
+        Show(Rules.StartFen, white: false);
+        Show("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR", white: false);
+        Assert.Single(_session.Game.Moves);
+        Assert.True(_session.OpenReport());
+        Assert.Equal((false, false, true, 1), (_session.FromScreen, _session.Game.WhiteAtBottom, _session.InReport, _session.Game.Moves.Count));
+        Assert.True(Until(() => _session.Report is not null, 20_000));
+        Assert.Null(_session.Best);                                      // no recommendation next to the report
+    }
+
+    [Fact]
     public void A_wrong_import_changes_nothing_and_a_mate_is_not_analysed()
     {
         Assert.NotEqual(FenError.None, _session.Import("not a position"));
@@ -106,6 +180,54 @@ public sealed class SessionTests : IAsyncDisposable
         _session.Activate();
         Until(() => false, 400);
         Assert.Equal((GameStatus.Checkmate, EngineState.Off), (_session.Game.Status, _session.Engine));
+    }
+}
+
+public class ChessComTests
+{
+    private sealed class Site(Dictionary<string, string> pages) : System.Net.Http.HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken cancel)
+        {
+            Asked.Add(request.RequestUri!.ToString());
+            return Task.FromResult(pages.TryGetValue(Asked[^1], out var page)
+                ? new System.Net.Http.HttpResponseMessage(page == "" ? System.Net.HttpStatusCode.InternalServerError : System.Net.HttpStatusCode.OK) { Content = new System.Net.Http.StringContent(page) }
+                : new(System.Net.HttpStatusCode.NotFound));
+        }
+    }
+
+    private static string Game(string white, string whiteResult, string black, string blackResult, int end, string rules = "chess") =>
+        $$$"""{"pgn":"1. e4 {[%clk 0:02:59.9]} 1... e5 {[%clk 0:02:58]} *","end_time":{{{end}}},"time_class":"blitz","rules":"{{{rules}}}","white":{"rating":1200,"result":"{{{whiteResult}}}","username":"{{{white}}}"},"black":{"rating":1300,"result":"{{{blackResult}}}","username":"{{{black}}}"}}""";
+
+    [Fact]
+    public async Task The_latest_finished_games_are_listed_from_the_player_s_side()
+    {
+        const string root = "https://api.chess.com/pub/player/someone/games/";
+        var site = new Site(new()
+        {
+            [root + "archives"] = $$"""{"archives":["{{root}}2026/11","{{root}}2026/12","https://elsewhere.example/2026/13"]}""",
+            [root + "2026/12"] = $$"""{"games":[{{Game("Someone", "win", "Ann", "resigned", 100)}},{{Game("Bob", "win", "Someone", "timeout", 300)}},{{Game("Zed", "win", "Someone", "lose", 400, "chess960")}}]}""",
+            [root + "2026/11"] = $$"""{"games":[{{Game("Someone", "agreed", "Cid", "agreed", 50)}}]}""",
+        });
+        var games = await new ChessComGames(site).LatestAsync("Someone", TestContext.Current.CancellationToken);
+        Assert.Equal([("Bob", GameResult.Lost, false), ("Ann", GameResult.Won, true), ("Cid", GameResult.Drawn, true)], games!.Select(g => (g.Opponent, g.Result, g.PlayedWhite)));
+        Assert.Equal((1300, 1200), (games![1].Rating, games[0].Rating));
+        Assert.DoesNotContain(site.Asked, a => a.Contains("elsewhere"));
+        Assert.Equal(2, Rules.ReadPgn(games[0].Pgn)!.Value.Moves.Count);
+    }
+
+    [Fact]
+    public async Task Unknown_players_and_failures_are_told_apart()
+    {
+        var site = new Site(new() { ["https://api.chess.com/pub/player/broken/games/archives"] = "" });
+        var games = new ChessComGames(site);
+        Assert.Null(await games.LatestAsync("nobody", TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<System.Net.Http.HttpRequestException>(() => games.LatestAsync("broken", TestContext.Current.CancellationToken));
+        site.Asked.Clear();
+        Assert.Null(await games.LatestAsync("../../x?y", TestContext.Current.CancellationToken));
+        Assert.Empty(site.Asked);
     }
 }
 
@@ -195,22 +317,30 @@ public class OverlayTests
     {
         var truth = new BoardRect(90, 50, 480);
         var picture = new System.Windows.Controls.Image { Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top };
+        System.Windows.Media.Imaging.BitmapSource Page(string fen) =>
+            System.Windows.Media.Imaging.BitmapSource.Create(800, 600, 96, 96, PixelFormats.Bgr32, null, TestPage.Draw(800, 600, truth, Cells.FromFen(fen)).Pixels, 800 * 4);
         void Draw(string fen)
         {
-            var frame = TestPage.Draw(800, 600, truth, Cells.FromFen(fen));
-            picture.Source = System.Windows.Media.Imaging.BitmapSource.Create(800, 600, 96, 96, PixelFormats.Bgr32, null, frame.Pixels, 800 * 4);
+            picture.Source = Page(fen);
             Pump();
         }
-        // Windows draws nothing outside the screens: this one is on it, but behind every other window.
-        var host = new Window { Content = picture, Width = 820, Height = 640, Left = 0, Top = 0, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
-        SetWindowPos(new WindowInteropHelper(host).EnsureHandle(), 1, 0, 0, 0, 0, 0x3 | 0x10);
-        host.Show();
-        SetWindowPos(new WindowInteropHelper(host).Handle, 1, 0, 0, 0, 0, 0x3 | 0x10);
+        // Windows draws nothing outside the screens: these are on it, but behind every other window.
+        Window Behind(System.Windows.Controls.Image content)
+        {
+            var created = new Window { Content = content, Width = 820, Height = 640, Left = 0, Top = 0, ShowActivated = false, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
+            SetWindowPos(new WindowInteropHelper(created).EnsureHandle(), 1, 0, 0, 0, 0, 0x3 | 0x10);
+            created.Show();
+            SetWindowPos(new WindowInteropHelper(created).Handle, 1, 0, 0, 0, 0, 0x3 | 0x10);
+            return created;
+        }
+        var (host, other) = (Behind(picture), Behind(new() { Source = Page("4k3/8/8/8/8/8/8/4K3"), Stretch = Stretch.None, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }));
+        var otherHandle = new WindowInteropHelper(other).Handle;
         try
         {
             var window = new BrowserWindow(new WindowInteropHelper(host).Handle, "Test");
             var access = PageAccess.Training;
-            using var watcher = new BoardWatcher(() => [window], _ => access);
+            IReadOnlyList<BrowserWindow> others = [];
+            using var watcher = new BoardWatcher(() => [.. others, window], _ => access);
             Draw(Rules.StartFen);
 
             Assert.Null(watcher.Step().Reading);                                      // one picture is not enough to trust it
@@ -228,12 +358,29 @@ public class OverlayTests
             var manual = watcher.Step();
             Assert.Equal((found.Board, 'P'), (manual.Board, manual.Reading!.Cells[Cells.Index("e4")]));
 
+            // Blank for an instant, while another board is available: the one being followed must not be abandoned.
+            var position = watcher.Step().Reading!.Cells;
+            watcher.Restart();                                                        // no longer placed by hand
+            watcher.Step();
+            Assert.Equal(position, watcher.Step().Reading!.Cells);
+            others = [new BrowserWindow(otherHandle, "Other")];
+            Draw("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR");                  // a new position has all windows checked, the other one included
+            watcher.Step();
+            Assert.Equal(window, watcher.Step().Window);
+            picture.Visibility = Visibility.Hidden;
+            Pump();
+            Assert.Equal(WatchState.Searching, watcher.Step().State);
+            picture.Visibility = Visibility.Visible;
+            Pump();
+            Assert.Equal(window, watcher.Step().Window);
+            others = [];
+
             access = PageAccess.LivePlay;                                             // refused before the new position is reported
-            Draw("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR");
+            Draw("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R");
             watcher.Step();
             Assert.Equal(WatchState.Blocked, watcher.Step().State);
         }
-        finally { host.Close(); }
+        finally { host.Close(); other.Close(); }
     });
 
     private static void Pump()

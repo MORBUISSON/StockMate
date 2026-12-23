@@ -4,6 +4,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Stockmate.Core;
+using Stockmate.Engine;
 using Stockmate.Overlay;
 
 namespace Stockmate.UI;
@@ -19,6 +20,7 @@ public sealed class BoardView : FrameworkElement
     private bool _white = true;
     private LegalMove? _last;
     private (int From, int To, string Label, OverlayStyle Style)? _arrow;
+    private MoveClass? _judged;
     private int _selected = -1;
     private IReadOnlyList<int> _targets = [];
 
@@ -28,10 +30,10 @@ public sealed class BoardView : FrameworkElement
 
     public static BitmapImage Piece(char piece) => Pieces[piece];
 
-    public void Display(string cells, bool whiteAtBottom, LegalMove? last, (int, int, string, OverlayStyle)? arrow)
+    public void Display(string cells, bool whiteAtBottom, LegalMove? last, (int, int, string, OverlayStyle)? arrow, MoveClass? judged = null)
     {
-        if ((_cells, _white, _last, _arrow) == (cells, whiteAtBottom, last, arrow)) return;
-        (_cells, _white, _last, _arrow) = (cells, whiteAtBottom, last, arrow);
+        if ((_cells, _white, _last, _arrow, _judged) == (cells, whiteAtBottom, last, arrow, judged)) return;
+        (_cells, _white, _last, _arrow, _judged) = (cells, whiteAtBottom, last, arrow, judged);
         InvalidateVisual();
     }
 
@@ -81,6 +83,12 @@ public sealed class BoardView : FrameworkElement
                 new Typeface("Segoe UI Semibold"), board.Cell * .17, dark ? Light : Dark, dpi), new(left, top));
         }
         if (_arrow is var (from, to, label, style)) BoardOverlay.Paint(context, board, from, to, _white, label, style, dpi);
+        if (_judged is { } kind && _last is not null)
+        {
+            var (x, y) = board.Corner(_last.To, _white);
+            var radius = board.Cell * .19;                    // top right corner of the square, kept inside the board
+            ClassBadge.Paint(context, kind, new(Math.Min(x + board.Cell * .94, board.Size - radius), Math.Max(y + board.Cell * .06, radius)), radius, dpi);
+        }
         context.Pop();
     }
 
