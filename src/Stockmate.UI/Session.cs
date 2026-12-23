@@ -76,7 +76,7 @@ public sealed class Session(AppSettings settings, Action<Action> post, Func<Boar
             Import(Game.ToPgn());
             Game.WhiteAtBottom = white;
         }
-        (_reportKey, Review, HasRun, EngineError) = (GameKey, true, true, null);
+        (_reportKey, Review, HasRun, EngineError, ReportProgress) = (GameKey, true, true, null, 0);
         Watch();
         Game.GoTo(0);
         Refresh();

@@ -51,7 +51,7 @@ public sealed partial class ChessComGames(HttpMessageHandler? handler = null)
     // Variants (Chess960, bughouse...) and games without moves cannot be reviewed.
     private static FinishedGame? Read(JsonElement game, string player)
     {
-        if (game.GetProperty("rules").GetString() != "chess" || !game.TryGetProperty("pgn", out var pgn)) return null;
+        if (game.GetProperty("rules").GetString() != "chess" || !game.TryGetProperty("pgn", out var pgn) || !FirstMove().IsMatch(pgn.GetString()!)) return null;
         var (white, black) = (game.GetProperty("white"), game.GetProperty("black"));
         var isWhite = string.Equals(white.GetProperty("username").GetString(), player, StringComparison.OrdinalIgnoreCase);
         var (mine, other) = isWhite ? (white, black) : (black, white);
@@ -73,5 +73,6 @@ public sealed partial class ChessComGames(HttpMessageHandler? handler = null)
         catch (TaskCanceledException e) when (!cancel.IsCancellationRequested) { throw new HttpRequestException(e.Message, e); }      // too slow
     }
 
+    [GeneratedRegex(@"^\d+\.", RegexOptions.Multiline)] private static partial Regex FirstMove();
     [GeneratedRegex(@"^[A-Za-z0-9_-]{2,40}$")] private static partial Regex Name();
 }

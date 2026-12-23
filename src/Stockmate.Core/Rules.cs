@@ -59,14 +59,16 @@ public static partial class Rules
     {
         foreach (var move in ChessBoard.LoadFromFen(fen).Moves(allowAmbiguousCastle: false, generateSan: true))
         {
-            var from = move.OriginalPosition.ToString();
-            if (fromCells is not null && !fromCells.Contains(Cells.Index(from))) continue;
-            var uci = from + move.NewPosition + (move.IsPromotion ? char.ToLowerInvariant(move.Promotion!.Type.AsChar).ToString() : "");
+            if (fromCells is not null && !fromCells.Contains(Cells.Index(move.OriginalPosition.ToString()))) continue;
             var after = ChessBoard.LoadFromFen(fen);
             after.Move(move);
-            yield return new LegalMove(uci, move.San!, after.ToFen());
+            // The library writes a stalemate Kf3$ and misses the check that an en passant capture discovers.
+            var sign = after.EndGame?.EndgameType == EndgameType.Checkmate ? "#" : after.WhiteKingChecked || after.BlackKingChecked ? "+" : "";
+            yield return new LegalMove(Uci(move), move.San!.TrimEnd('+', '#', '$') + sign, after.ToFen());
         }
     }
+
+    private static string Uci(Move move) => $"{move.OriginalPosition}{move.NewPosition}" + (move.IsPromotion ? char.ToLowerInvariant(move.Promotion!.Type.AsChar).ToString() : "");
 
     /// <summary>State of a position on its own; repetition needs the game history, see <see cref="GameTracker.Status"/>.</summary>
     public static GameStatus Status(string fen)
@@ -95,7 +97,7 @@ public static partial class Rules
             foreach (var move in board.ExecutedMoves)
             {
                 var from = new HashSet<int> { Cells.Index(move.OriginalPosition.ToString()) };
-                var played = LegalMoves(fen, from).First(m => m.San == move.San);
+                var played = LegalMoves(fen, from).First(m => m.Uci == Uci(move));      // not by name: many files leave out + and #
                 moves.Add(played);
                 fen = played.FenAfter;
             }

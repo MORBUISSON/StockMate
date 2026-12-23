@@ -198,8 +198,8 @@ public class ChessComTests
         }
     }
 
-    private static string Game(string white, string whiteResult, string black, string blackResult, int end, string rules = "chess") =>
-        $$$"""{"pgn":"1. e4 {[%clk 0:02:59.9]} 1... e5 {[%clk 0:02:58]} *","end_time":{{{end}}},"time_class":"blitz","rules":"{{{rules}}}","white":{"rating":1200,"result":"{{{whiteResult}}}","username":"{{{white}}}"},"black":{"rating":1300,"result":"{{{blackResult}}}","username":"{{{black}}}"}}""";
+    private static string Game(string white, string whiteResult, string black, string blackResult, int end, string rules = "chess", string moves = "1. e4 {[%clk 0:02:59.9]} 1... e5 {[%clk 0:02:58]}") =>
+        $$$"""{"pgn":"[Event \"Live Chess\"]\n\n{{{moves}}} *","end_time":{{{end}}},"time_class":"blitz","rules":"{{{rules}}}","white":{"rating":1200,"result":"{{{whiteResult}}}","username":"{{{white}}}"},"black":{"rating":1300,"result":"{{{blackResult}}}","username":"{{{black}}}"}}""";
 
     [Fact]
     public async Task The_latest_finished_games_are_listed_from_the_player_s_side()
@@ -208,7 +208,7 @@ public class ChessComTests
         var site = new Site(new()
         {
             [root + "archives"] = $$"""{"archives":["{{root}}2026/11","{{root}}2026/12","https://elsewhere.example/2026/13"]}""",
-            [root + "2026/12"] = $$"""{"games":[{{Game("Someone", "win", "Ann", "resigned", 100)}},{{Game("Bob", "win", "Someone", "timeout", 300)}},{{Game("Zed", "win", "Someone", "lose", 400, "chess960")}}]}""",
+            [root + "2026/12"] = $$"""{"games":[{{Game("Someone", "win", "Ann", "resigned", 100)}},{{Game("Bob", "win", "Someone", "timeout", 300)}},{{Game("Zed", "win", "Someone", "lose", 400, "chess960")}},{{Game("Gone", "abandoned", "Someone", "win", 500, moves: "")}}]}""",
             [root + "2026/11"] = $$"""{"games":[{{Game("Someone", "agreed", "Cid", "agreed", 50)}}]}""",
         });
         var games = await new ChessComGames(site).LatestAsync("Someone", TestContext.Current.CancellationToken);

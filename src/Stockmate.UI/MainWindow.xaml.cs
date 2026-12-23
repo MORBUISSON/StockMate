@@ -101,17 +101,14 @@ public partial class MainWindow : Window
         ReportHost.Visibility = ReportActions.Visibility = _session.InReport ? Visibility.Visible : Visibility.Collapsed;
         Turn.IsEnabled = CorrectButton.IsEnabled = !_session.InReport;             // they would replace the game being reviewed
         KeyMomentButton.IsEnabled = report is not null && NextKeyMoment() is not null;
-        if (!_session.InReport) ReportHost.Content = null;
-        else if (report is null)
-        {
-            if (ReportHost.Content is not ProgressBar) ReportHost.Content = new ProgressBar { Height = 6, Maximum = 1, Margin = new(0, 8, 0, 20), BorderThickness = new(0) };
-            var bar = (ProgressBar)ReportHost.Content;
-            bar.Value = _session.ReportProgress;
-            bar.SetResourceReference(ForegroundProperty, "Accent");
-            bar.SetResourceReference(BackgroundProperty, "Hover");
-            System.Windows.Automation.AutomationProperties.SetName(bar, Texts.Get("ReportRunning"));
-        }
-        else if (ReportHost.Content is null or ProgressBar || _reportShown != (report, game.Ply, _displayedSettings))
+        ReportWait.Visibility = _session.InReport && report is null && !_session.Halted ? Visibility.Visible : Visibility.Collapsed;
+        ReportBar.Value = _session.ReportProgress;
+        ReportPercent.Text = _session.ReportProgress.ToString("P0", Texts.Culture);
+        // Nearly every position uses all its time. Rounded up to 5 seconds.
+        ReportWaitText.Text = Texts.Get("ReportWait", Math.Ceiling((1 - _session.ReportProgress) * (game.Moves.Count + 1) * GameReviewer.Effort.Time!.Value.TotalSeconds / 5) * 5);
+        SideContent.MinHeight = report is not null && game.Ply == 0 ? 780 : 690;    // the summary is the tallest thing shown there
+        if (report is null) ReportHost.Content = null;
+        else if (ReportHost.Content is null || _reportShown != (report, game.Ply, _displayedSettings))
             ReportHost.Content = ReportPanel.Create(report, game, ply => Act(() => _session.Do(g => g.GoTo(ply))));
         _reportShown = (report, game.Ply, _displayedSettings);
     }
@@ -302,10 +299,11 @@ public partial class MainWindow : Window
             if (games is not null && Settings.ChessComName != name)
             {
                 Settings.ChessComName = name;
-                Settings.Save();
+                try { Settings.Save(); }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { /* the name will have to be typed again */ }
             }
         }
-        catch (Exception error) when (error is System.Net.Http.HttpRequestException or IOException or UnauthorizedAccessException) { GamesMessage.Text = Texts.Get("GamesError", error.Message); }
+        catch (Exception error) { GamesMessage.Text = Texts.Get("GamesError", error.Message); }      // whatever it is: the list must not stay on "Loading"
         GamesButton.IsEnabled = true;
     }
 
@@ -317,12 +315,13 @@ public partial class MainWindow : Window
             Style = (Style)FindResource("Action"),
             Content = Texts.Get("GamesItem", Texts.Get("Games" + game.Result), game.Opponent, game.Rating, kind, game.End.ToString("g", Texts.Culture)),
         };
-        button.Click += (_, _) =>
+        button.Click += (_, _) => Act(() =>
         {
+            GamesMessage.Text = _session.OpenFinishedGame(game.Pgn, game.PlayedWhite) ? "" : Texts.Get("GamesUnreadable");
+            if (GamesMessage.Text != "") return;
             Close(GamesLayer);
             CancelCorrection();
-            Act(() => { if (!_session.OpenFinishedGame(game.Pgn, game.PlayedWhite)) _notice = Texts.Get("Format"); });
-        };
+        });
         return button;
     }
 

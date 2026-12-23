@@ -29,7 +29,7 @@ une autre fenêtre recouvre l'échiquier. **Masquer l'overlay** (Ctrl+Alt+O) la 
    - **vos parties Chess.com, y compris contre de vrais joueurs** : tapez votre nom de joueur, cliquez sur **Voir les parties**, puis sur la partie ;
    - **la partie affichée dans Stockmate**, par exemple celle qu'il vient de suivre contre l'ordinateur ;
    - **Coller un PGN**, pour une partie venue d'ailleurs (sur Chess.com : **Partager**, puis **PGN**).
-2. L'analyse prend jusqu'à 0,7 seconde par coup, soit environ une minute pour une longue partie.
+2. Un pourcentage indique l'avancement. L'analyse prend jusqu'à 0,7 seconde par coup, soit environ une minute pour une longue partie.
 
 La liste ne contient que des parties terminées : une partie peut mettre un moment à y apparaître. Son bilan fonctionne même si la page de la partie
 est restée ouverte. Pour un PGN collé, fermez d'abord cette page : Stockmate ne peut pas savoir si la partie est finie.

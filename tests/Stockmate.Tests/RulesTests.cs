@@ -89,6 +89,13 @@ public class RulesTests
     }
 
     [Theory]
+    [InlineData("1. e3 a5 2. Qh5 Ra6 3. Qxa5 h5 4. h4 Rah6 5. Qxc7 f6 6. Qxd7+ Kf7 7. Qxb7 Qd3 8. Qxb8 Qh7 9. Qxc8 Kg6 10. Qe6 1/2-1/2", "Qe6")]     // stalemate
+    [InlineData("[SetUp \"1\"]\n[FEN \"r2r4/pp3pkp/6p1/1b1Pp3/4Pq2/1B4N1/P1R3PP/Q6K w - e6 0 25\"]\n\n25. dxe6+ *", "dxe6+")]                        // discovered by en passant
+    [InlineData("1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7 1-0", "Qxf7#")]
+    [InlineData("[SetUp \"1\"]\n[FEN \"4k3/P7/8/8/8/8/8/4K3 w - - 0 1\"]\n\n1. a8=R *", "a8=R+")]
+    public void Every_way_to_write_the_end_of_a_move_is_read(string pgn, string last) => Assert.Equal(last, Rules.ReadPgn(pgn)?.Moves[^1].San);
+
+    [Theory]
     [InlineData("1. e4 e5 2. Ke3")]
     [InlineData("not a game")]
     [InlineData("")]
